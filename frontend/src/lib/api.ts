@@ -5,7 +5,7 @@ import axios from "axios";
  * Sanitizes trailing slashes and falls back seamlessly to the live Render deployment.
  */
 export const getApiBaseUrl = (): string => {
-  let url = "https://resume-analyzer-gqte.onrender.com";
+  let url = "https://resume-analyzer-1-6eaz.onrender.com";
 
   if (process.env.NEXT_PUBLIC_API_URL && process.env.NEXT_PUBLIC_API_URL.trim() !== "") {
     url = process.env.NEXT_PUBLIC_API_URL.trim();
