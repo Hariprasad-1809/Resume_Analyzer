@@ -11,8 +11,7 @@ class Settings(BaseSettings):
     ALLOWED_ORIGINS: Union[List[str], str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
-        "https://resume-analyzer-swart-two.vercel.app",
-        "*"
+        "https://resume-analyzer-swart-two.vercel.app"
     ]
     MAX_UPLOAD_SIZE: int = 5242880
 
@@ -55,7 +54,7 @@ class Settings(BaseSettings):
 
     class Config:
         env_file = ".env"
-        case_sensitive = True
+        case_sensitive = False
 
 
 settings = Settings()

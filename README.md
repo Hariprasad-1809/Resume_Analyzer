@@ -1,168 +1,196 @@
-# Resume Role Match Analyzer 🚀
+# RoleMatch AI — Resume Role Match Analyzer
 
-An AI-powered web application that analyzes a candidate's resume (PDF) against target job roles. Rather than giving a simple ATS keyword percentage, it performs deep semantic parsing, skill extraction, experience matching, title alignment, and optional AI-driven personalized feedback.
+An AI-powered web application that evaluates a candidate's PDF resume against any target job role. Instead of an opaque keyword score, it combines PDF layout auditing, structured section extraction, local sentence-transformer embeddings (`all-MiniLM-L6-v2`), and optional OpenRouter LLM feedback into an explainable 100-point report.
 
----
-Live Link : https://resume-analyzer-swart-two.vercel.app/
-## ✨ Features
-
-- 📄 **Resume Upload & Parsing**: Parses PDF resumes to extract structured layout, text, contact information, work experience, projects, skills, education, and achievements using PyMuPDF.
-- 🎯 **Intelligent Skill Matching**: Extracts and compares skills using fuzzy matching (`RapidFuzz`) and exact phrase mappings.
-- 🧠 **Semantic Matching Engine**: Uses sentence-transformers (`all-MiniLM-L6-v2`) and NLP (`spaCy`) to compute explainable relevance scores across skill overlap, experience depth, title matching, and project alignment.
-- 🤖 **AI Recommendations (OpenRouter Integration)**: Generates tailored feedback, missing keywords, structural refinements, and learning resources powered by LLMs via OpenRouter.
-- 📊 **Interactive Dashboard**: Modern glassmorphic dashboard built with Next.js, Tailwind CSS, and Recharts visualization.
-- ⚙️ **Configurable Weights**: Fine-tune component weighting (skills, experience, projects) directly from the application UI.
-- 🔒 **Privacy & Local State**: Runs with zero cloud dependency by default using local SQLite storage, with full PostgreSQL support when configured.
+Live Demo: https://resume-analyzer-swart-two.vercel.app/
 
 ---
 
-## 🛠️ Tech Stack
+## Architecture
+
+```mermaid
+flowchart TB
+    User["User Browser"] --> FE["Next.js 16 Frontend (App Router, Tailwind CSS, Recharts)"]
+
+    FE -->|"GET /api/v1/resume/roles"| API["FastAPI Backend (/api/v1)"]
+    FE -->|"POST /api/v1/resume/analyze (PDF + Job Title)"| API
+    FE -->|"GET /api/v1/resume/analysis/{id}"| API
+
+    subgraph Backend["Backend Services"]
+        API --> Sec["Security & File Validation (%PDF header, 5 MB limit)"]
+        Sec --> Analysis["AnalysisService Orchestrator"]
+        Analysis --> Parser["ParserService (PyMuPDF text & layout audit)"]
+        Analysis --> Extractor["ExtractorService (Sections, skills, projects, experience)"]
+        Analysis --> Matcher["MatchingService (RapidFuzz + all-MiniLM-L6-v2 embeddings)"]
+        Analysis --> Recommender["RecommendationService"]
+        Recommender -->|"When OPENROUTER_API_KEY is set"| LLM["OpenRouter LLM API"]
+        Recommender -->|"Fallback / no key / credits over"| Rules["Rule-Based Recommendation Engine"]
+    end
+
+    Analysis --> DB[("SQLite / PostgreSQL (SQLAlchemy ORM)")]
+    API -->|"JSON AnalysisResponse"| FE
+```
+
+---
+
+## Features
+
+- **PDF Validation & Layout Audit**: Validates `%PDF` magic headers and the 5 MB limit, extracts text with PyMuPDF, and checks page count, average font size, and font families.
+- **Structured Section Extraction**: Detects summary, education, experience, projects, skills, certifications, and achievements with confidence scores.
+- **Explainable 100-Point Role Scoring**:
+  - **Required Skills (`40 pts`)** & **Preferred Skills (`15 pts`)** via normalized & RapidFuzz matching
+  - **Experience Alignment (`20 pts`)** via `all-MiniLM-L6-v2` cosine similarity and years comparison
+  - **Projects (`10 pts`)** & **Education (`5 pts`)**
+  - **Section Structure (`5 pts`)** & **Formatting (`5 pts`)**
+- **Evidence-Backed Recommendations**: Generates recruiter review, prioritized improvement cards, a Top 10 action plan, a 7/30/60/90-day learning roadmap, technical interview prep, and expandable project/experience audits via OpenRouter or the built-in rule engine.
+- **Redesigned Frontend UI**: Built with Next.js 16, React 19, Tailwind CSS v4, and Recharts, featuring dark/light theme parity, an interactive role-match preview on the landing page, and responsive navigation.
+
+---
+
+## Tech Stack
 
 ### Backend
-- **Framework**: Python 3.10+ / FastAPI / Uvicorn
-- **Parsing & NLP**: PyMuPDF (`fitz`), spaCy (`en_core_web_sm`), Sentence-Transformers (`all-MiniLM-L6-v2`), RapidFuzz
+- **Framework**: Python 3.10+, FastAPI, Uvicorn
+- **Parsing & NLP**: PyMuPDF (`fitz`), Sentence-Transformers (`all-MiniLM-L6-v2`), RapidFuzz, scikit-learn
 - **AI Integration**: OpenRouter API (`httpx`)
-- **Database & ORM**: SQLite / PostgreSQL (SQLAlchemy)
-- **Validation**: Pydantic v2
+- **Database & ORM**: SQLite (default) or PostgreSQL via SQLAlchemy 2.0
+- **Validation**: Pydantic v2 & `pydantic-settings`
 
 ### Frontend
-- **Framework**: Next.js 14+ (App Router, TypeScript)
-- **Styling**: Tailwind CSS, Lucide Icons, Modern Glassmorphism
-- **Visualization**: Recharts
-- **HTTP Client**: Axios
-- **File Upload**: React Dropzone
+- **Framework**: Next.js 16 (App Router, Turbopack, TypeScript)
+- **Styling & Icons**: Tailwind CSS v4, Lucide React
+- **Data Visualization & Forms**: Recharts, Axios, React Dropzone
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
-```
-Resume-Role-Match-Analyzer/
+```text
+Resume_Analyzer/
 ├── backend/
 │   ├── app/
-│   │   ├── api/          # FastAPI route handlers & endpoints
-│   │   ├── core/         # Config, database setup, & custom exceptions
-│   │   ├── db/           # Database seeds & initial data
-│   │   ├── models/       # SQLAlchemy ORM models
-│   │   ├── schemas/      # Pydantic data validation schemas
-│   │   └── services/     # Parser, matcher, AI recommendation & extractor logic
-│   ├── uploads/          # Local resume uploads (git-ignored)
-│   ├── .env.example      # Environment template (safe to commit)
-│   ├── Dockerfile        # Container build definition
-│   └── requirements.txt  # Python dependencies
+│   │   ├── api/
+│   │   │   └── v1/
+│   │   │       ├── endpoints/
+│   │   │       │   ├── ai_analysis.py    # Direct AI analysis endpoint (/api/v1/ai/analyze)
+│   │   │       │   └── resume.py         # Upload, roles, and analysis detail endpoints
+│   │   │       └── router.py             # API v1 router registration
+│   │   ├── core/
+│   │   │   ├── config.py                 # Pydantic settings (case-insensitive env loading)
+│   │   │   ├── database.py               # SQLAlchemy engine and session management
+│   │   │   ├── exceptions.py             # Custom HTTP exception classes
+│   │   │   └── security.py               # PDF magic-header and file size validation
+│   │   ├── db/
+│   │   │   └── seed.py                   # Idempotent JobProfile seeding on startup
+│   │   ├── models/                       # SQLAlchemy ORM models (Resume, Analysis, JobProfile)
+│   │   ├── prompts/                      # Structured OpenRouter prompt templates
+│   │   ├── schemas/                      # Pydantic request/response schemas
+│   │   ├── services/                     # Analysis, parser, extractor, matcher, recommender, OpenRouter
+│   │   └── main.py                       # FastAPI application, CORS, and startup lifecycle
+│   ├── uploads/                          # Uploaded PDF storage (git-ignored)
+│   ├── .env.example                      # Backend environment template
+│   ├── Dockerfile                        # Backend container definition
+│   └── requirements.txt                  # Python dependencies
 ├── frontend/
+│   ├── public/                           # Static SVG assets
 │   ├── src/
-│   │   ├── app/          # Next.js App Router pages (Upload, Dashboard, History, Settings)
-│   │   └── components/   # UI components, layout, and charts
-│   └── package.json      # Node dependencies & scripts
-├── .gitignore            # Root Git ignore rules (protects API keys & secrets)
-├── README.md             # Project documentation
-└── LICENSE               # MIT License
+│   │   ├── app/
+│   │   │   ├── about/page.tsx            # Mission and scoring methodology
+│   │   │   ├── dashboard/[id]/page.tsx   # Full recruiter report & radar visualization
+│   │   │   ├── features/page.tsx         # Platform capabilities overview
+│   │   │   ├── upload/page.tsx           # Target role selection & PDF dropzone
+│   │   │   ├── globals.css               # Design tokens, dark/light themes, utilities
+│   │   │   ├── layout.tsx                # Root layout, fonts, skip link, Chrome
+│   │   │   ├── not-found.tsx             # 404 page
+│   │   │   └── page.tsx                  # Landing page with interactive preview
+│   │   ├── components/
+│   │   │   ├── Footer.tsx                # Site footer
+│   │   │   ├── Navbar.tsx                # Responsive header & mobile drawer
+│   │   │   └── ThemeProvider.tsx         # Dark/light theme context
+│   │   └── lib/
+│   │       └── api.ts                    # Axios client and backend base URL resolver
+│   ├── .env.example                      # Frontend environment template
+│   ├── next.config.ts                    # Next.js configuration
+│   └── package.json                      # Node dependencies & scripts
+├── LICENSE                               # MIT License
+└── README.md                             # Project documentation
 ```
 
 ---
 
-## ⚙️ Environment & API Key Setup
+## Environment Setup
 
 > [!CAUTION]
-> **Security Reminder**: Never commit `.env` files or hardcoded API keys to Git. Your `.env` files are ignored by `.gitignore` by default.
+> Never commit `.env` or `.env.local` files containing API keys or secrets. Both are ignored by `.gitignore`.
 
-### 1. Backend Environment Setup
-Copy `.env.example` in the `backend/` directory to `.env`:
-
-```bash
-cd backend
-cp .env.example .env
-```
-
-Edit `backend/.env` to configure your environment variables:
+### 1. Backend (`backend/.env`)
+Copy `backend/.env.example` to `backend/.env`:
 
 ```env
-# Database Configuration
 DATABASE_URL=sqlite:///./sql_app.db
 ENV=development
 PROJECT_NAME="Resume Role Match Analyzer"
+ALLOWED_ORIGINS=["http://localhost:3000","http://127.0.0.1:3000"]
 
-# CORS Configuration
-ALLOWED_ORIGINS=["http://localhost:3000"]
-
-# OpenRouter API Key (Optional for AI-powered suggestions)
-# Get your API key from: https://openrouter.ai/keys
-OPENROUTER_API_KEY=your_actual_api_key_here
+# Optional: enables LLM-generated recommendations via OpenRouter
+OPENROUTER_API_KEY=your_openrouter_api_key_here
 OPENROUTER_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free
+OPENROUTER_URL=https://openrouter.ai/api/v1/chat/completions
+```
+
+### 2. Frontend (`frontend/.env.local`)
+Copy `frontend/.env.example` to `frontend/.env.local`:
+
+```env
+NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
 ```
 
 ---
 
-## 🚀 Running Locally
+## Running Locally
 
-### 1. Backend Setup (FastAPI)
-
-Navigate to the `backend` folder and set up a Python virtual environment:
+### 1. Start the Backend
 
 ```bash
-# Navigate to backend directory
 cd backend
-
-# Create virtual environment (optional but recommended)
 python -m venv venv
 
-# Activate virtual environment
-# On Windows:
+# Windows
 .\venv\Scripts\activate
-# On macOS/Linux:
+# macOS / Linux
 source venv/bin/activate
 
-# Install dependencies
 pip install -r requirements.txt
-
-# Download spaCy language model
-python -m spacy download en_core_web_sm
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --log-level warning
 ```
 
-Start the backend server using **`app.main:app`**:
+- **API Base URL**: `http://127.0.0.1:8000`
+- **Swagger UI**: `http://127.0.0.1:8000/docs`
+- **ReDoc**: `http://127.0.0.1:8000/redoc`
 
-```bash
-python -m uvicorn app.main:app --reload --port 8000
-```
-
-The backend server will run at:
-- **API Base URL**: `http://localhost:8000`
-- **Interactive Swagger Docs**: `http://localhost:8000/docs`
-- **ReDoc**: `http://localhost:8000/redoc`
-
----
-
-### 2. Frontend Setup (Next.js)
-
-Open a new terminal, navigate to the `frontend` folder, and install dependencies:
+### 2. Start the Frontend
 
 ```bash
 cd frontend
-
-# Install Node modules
 npm install
-
-# Start Next.js development server
 npm run dev
 ```
 
-The frontend application will be available at:
-- `http://localhost:3000`
+- **Frontend URL**: `http://localhost:3000`
 
 ---
 
-## 🔌 API Endpoints Overview
+## API Endpoints
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/api/v1/resume/roles` | List pre-seeded target job roles |
-| `POST` | `/api/v1/resume/analyze` | Upload PDF resume & target role for full analysis |
-| `GET` | `/api/v1/history` | List previous resume evaluation records |
-| `GET` | `/api/v1/history/{id}` | Get detailed evaluation results for a specific ID |
+| `GET` | `/api/v1/resume/roles` | List seeded target job roles |
+| `POST` | `/api/v1/resume/analyze` | Upload a PDF resume and target job title for full evaluation |
+| `GET` | `/api/v1/resume/analysis/{id}` | Retrieve a specific evaluation report by ID |
+| `POST` | `/api/v1/ai/analyze` | Run direct AI analysis on structured JSON resume data |
 
 ---
 
-## 📄 License
+## License
 
-Distributed under the MIT License. See `LICENSE` for details.
+Distributed under the MIT License. See [LICENSE](file:///C:/Users/HP/Desktop/Resume_Analyzer/LICENSE) for details.

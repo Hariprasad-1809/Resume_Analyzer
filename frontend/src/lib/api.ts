@@ -7,14 +7,7 @@ import axios from "axios";
 export const getApiBaseUrl = (): string => {
   let url = "https://resume-analyzer-gqte.onrender.com";
 
-  if (typeof window !== "undefined") {
-    const saved = localStorage.getItem("settings_api_url");
-    if (saved && saved.trim() !== "") {
-      url = saved.trim();
-    } else if (process.env.NEXT_PUBLIC_API_URL && process.env.NEXT_PUBLIC_API_URL.trim() !== "") {
-      url = process.env.NEXT_PUBLIC_API_URL.trim();
-    }
-  } else if (process.env.NEXT_PUBLIC_API_URL && process.env.NEXT_PUBLIC_API_URL.trim() !== "") {
+  if (process.env.NEXT_PUBLIC_API_URL && process.env.NEXT_PUBLIC_API_URL.trim() !== "") {
     url = process.env.NEXT_PUBLIC_API_URL.trim();
   }
 

@@ -3,25 +3,49 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDropzone } from "react-dropzone";
 import axios from "axios";
-import { UploadCloud, FileText, AlertCircle, Sparkles } from "lucide-react";
+import { UploadCloud, FileText, AlertCircle, X, Check, ArrowRight } from "lucide-react";
 import { getApiBaseUrl } from "@/lib/api";
+
+const PREFLIGHT_CHECKS = [
+  "PDF magic-header (%PDF) and 5 MB size validation",
+  "Page count, average font size, and typography audit",
+  "Section boundary detection with confidence scoring",
+  "Semantic role matching and evidence-backed action plan",
+];
 
 export default function UploadPage() {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [jobTitle, setJobTitle] = useState("");
+  const [customRole, setCustomRole] = useState("");
+  const [roles, setRoles] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [roles, setRoles] = useState<string[]>([]);
-  const [customRole, setCustomRole] = useState("");
 
   useEffect(() => {
     const fetchRoles = async () => {
       try {
-        const res = await axios.get(`${getApiBaseUrl()}/api/v1/resume/roles`);
+        const res = await axios.get<string[]>(`${getApiBaseUrl()}/api/v1/resume/roles`);
         setRoles(res.data);
-      } catch (err) {
-        setRoles(["Software Engineer", "Frontend Developer", "Backend Developer", "Data Scientist", "DevOps Engineer"]);
+      } catch {
+        setRoles([
+          "Software Engineer",
+          "Frontend Developer",
+          "Backend Developer",
+          "Full Stack Developer",
+          "AI Engineer",
+          "Machine Learning Engineer",
+          "Data Scientist",
+          "Data Engineer",
+          "DevOps Engineer",
+          "Cloud Engineer",
+          "Site Reliability Engineer",
+          "Cybersecurity Engineer",
+          "Mobile App Developer",
+          "QA Automation Engineer",
+          "UI/UX Designer",
+          "Product Manager",
+        ]);
       }
     };
     fetchRoles();
@@ -31,12 +55,12 @@ export default function UploadPage() {
     setError(null);
     if (acceptedFiles.length > 0) {
       const selected = acceptedFiles[0];
-      if (selected.type !== "application/pdf") {
+      if (selected.type !== "application/pdf" && !selected.name.toLowerCase().endsWith(".pdf")) {
         setError("Only PDF files are supported.");
         return;
       }
       if (selected.size > 5 * 1024 * 1024) {
-        setError("File size exceeds 5MB limit.");
+        setError("File size exceeds 5 MB limit.");
         return;
       }
       setFile(selected);
@@ -46,13 +70,13 @@ export default function UploadPage() {
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     accept: { "application/pdf": [".pdf"] },
-    maxFiles: 1
+    maxFiles: 1,
   });
 
   const handleAnalyze = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!file) {
-      setError("Please upload your resume.");
+      setError("Please upload your resume PDF.");
       return;
     }
     const selectedTitle = jobTitle === "other" ? customRole : jobTitle;
@@ -66,120 +90,182 @@ export default function UploadPage() {
 
     const formData = new FormData();
     formData.append("file", file);
-    formData.append("job_title", selectedTitle);
+    formData.append("job_title", selectedTitle.trim());
 
     try {
-      const res = await axios.post(`${getApiBaseUrl()}/api/v1/resume/analyze`, formData, {
-        headers: { "Content-Type": "multipart/form-data" }
-      });
+      const res = await axios.post<{ id: string }>(
+        `${getApiBaseUrl()}/api/v1/resume/analyze`,
+        formData,
+        { headers: { "Content-Type": "multipart/form-data" } }
+      );
       router.push(`/dashboard/${res.data.id}`);
-    } catch (err: any) {
-      const msg = err.response?.data?.detail || "Connection failure or invalid file structure.";
+    } catch (err: unknown) {
+      const msg = axios.isAxiosError(err)
+        ? err.response?.data?.detail || "Connection failure or invalid file structure."
+        : "Connection failure or invalid file structure.";
       setError(msg);
       setLoading(false);
     }
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-16 sm:px-6 lg:px-8 animate-fade-in">
-      <div className="text-center mb-10">
-        <h1 className="text-4xl font-extrabold text-foreground tracking-tight">Upload Resume</h1>
-        <p className="mt-2 text-muted-foreground text-sm">
-          Select a target job role and upload your resume PDF to begin evaluation.
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16 w-full hero-enter">
+      <div className="max-w-2xl mb-10">
+        <h1 className="text-3xl sm:text-5xl font-light text-[var(--color-ink)]">
+          Analyze a resume
+        </h1>
+        <p className="mt-2.5 text-base text-[var(--color-ink-2)]">
+          Select a target role and upload a PDF to run semantic matching and layout checks.
         </p>
       </div>
 
-      <div className="bg-card border border-border rounded-2xl p-6 sm:p-8 relative">
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="h-12 w-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin mb-6"></div>
-            <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-primary animate-pulse" />
-              <span>Analyzing Resume Profile...</span>
-            </h3>
-            <p className="text-xs text-muted-foreground mt-2 max-w-sm">
-              Parsing PDF layout structure, matching skills models, and running embedding alignments.
-            </p>
-          </div>
-        ) : (
-          <form onSubmit={handleAnalyze} className="space-y-6">
-            {error && (
-              <div className="p-4 bg-accent/10 border border-accent/20 rounded-lg text-accent text-sm flex items-center gap-3">
-                <AlertCircle className="h-5 w-5 flex-shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-muted-foreground">Target Job Title</label>
-              <select
-                value={jobTitle}
-                onChange={(e) => setJobTitle(e.target.value)}
-                className="w-full px-4 py-2 border border-border rounded-lg bg-background text-foreground text-sm focus:outline-none focus:border-primary transition-colors"
-                required
-              >
-                <option value="">-- Choose Job Role --</option>
-                {roles.map((role, index) => (
-                  <option key={index} value={role}>
-                    {role}
-                  </option>
-                ))}
-                <option value="other">Other (Write in...)</option>
-              </select>
-            </div>
-
-            {jobTitle === "other" && (
-              <div className="space-y-2 animate-fade-in">
-                <label className="text-sm font-medium text-muted-foreground">Specify Custom Job Title</label>
-                <input
-                  type="text"
-                  value={customRole}
-                  onChange={(e) => setCustomRole(e.target.value)}
-                  placeholder="e.g. Senior Machine Learning Engineer"
-                  className="w-full px-4 py-2 border border-border rounded-lg bg-background text-foreground text-sm focus:outline-none focus:border-primary transition-colors"
-                  required
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="lg:col-span-7">
+          <div className="ticks bg-[var(--color-paper-2)] p-6 sm:p-8 rounded-[var(--radius-card)]">
+            {loading ? (
+              <div className="py-16 flex flex-col items-center text-center space-y-4">
+                <div
+                  className="h-10 w-10 rounded-full border-2 border-[var(--color-rule-2)] border-t-[var(--color-accent)] animate-spin"
+                  aria-hidden="true"
                 />
+                <h2 className="text-lg font-medium text-[var(--color-ink)]">
+                  Running evaluation
+                </h2>
+                <p className="text-sm text-[var(--color-muted)] max-w-sm">
+                  Extracting PDF sections, computing embeddings, and generating recruiter recommendations.
+                </p>
               </div>
-            )}
+            ) : (
+              <form onSubmit={handleAnalyze} className="space-y-6">
+                {error && (
+                  <div
+                    role="alert"
+                    className="p-4 rounded-[var(--radius-card)] border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/10 text-[var(--color-danger)] text-sm flex items-center gap-3"
+                  >
+                    <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{error}</span>
+                  </div>
+                )}
 
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-muted-foreground">Resume File (PDF)</label>
-              <div
-                {...getRootProps()}
-                className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-all ${
-                  isDragActive
-                    ? "border-primary bg-primary/5 scale-[0.99]"
-                    : "border-border hover:border-primary/50 hover:bg-secondary/40"
-                }`}
-              >
-                <input {...getInputProps()} />
-                <div className="flex flex-col items-center">
-                  <UploadCloud className="h-12 w-12 text-muted-foreground mb-4" />
-                  {file ? (
-                    <div className="flex items-center gap-2 text-primary font-semibold text-sm">
-                      <FileText className="h-5 w-5" />
-                      <span>{file.name}</span>
+                <div className="space-y-2">
+                  <label
+                    htmlFor="target-role"
+                    className="block text-sm font-medium text-[var(--color-ink)]"
+                  >
+                    Target job title
+                  </label>
+                  <select
+                    id="target-role"
+                    value={jobTitle}
+                    onChange={(e) => setJobTitle(e.target.value)}
+                    className="w-full min-h-[44px] px-3.5 rounded-[var(--radius-card)] border border-[var(--color-rule-2)] bg-[var(--color-paper)] text-[var(--color-ink)] text-sm"
+                    required
+                  >
+                    <option value="">Choose a role</option>
+                    {roles.map((role) => (
+                      <option key={role} value={role}>
+                        {role}
+                      </option>
+                    ))}
+                    <option value="other">Other (custom title)</option>
+                  </select>
+                </div>
+
+                {jobTitle === "other" && (
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="custom-role"
+                      className="block text-sm font-medium text-[var(--color-ink)]"
+                    >
+                      Custom job title
+                    </label>
+                    <input
+                      id="custom-role"
+                      type="text"
+                      value={customRole}
+                      onChange={(e) => setCustomRole(e.target.value)}
+                      placeholder="e.g. Senior Machine Learning Engineer"
+                      className="w-full min-h-[44px] px-3.5 rounded-[var(--radius-card)] border border-[var(--color-rule-2)] bg-[var(--color-paper)] text-[var(--color-ink)] placeholder:text-[var(--color-muted)] text-sm"
+                      required
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <span className="block text-sm font-medium text-[var(--color-ink)]">
+                    Resume file (PDF, max 5 MB)
+                  </span>
+                  <div
+                    {...getRootProps()}
+                    className={`border border-dashed rounded-[var(--radius-card)] p-8 text-center cursor-pointer transition-colors duration-150 ${
+                      isDragActive
+                        ? "border-[var(--color-accent)] bg-[var(--color-paper-3)]"
+                        : "border-[var(--color-rule-2)] bg-[var(--color-paper)] hover:border-[var(--color-muted)]"
+                    }`}
+                  >
+                    <input {...getInputProps()} aria-label="Upload resume PDF" />
+                    <div className="flex flex-col items-center gap-2">
+                      <UploadCloud className="h-8 w-8 text-[var(--color-muted)]" aria-hidden="true" />
+                      {file ? (
+                        <div className="flex items-center gap-2 text-sm font-medium text-[var(--color-accent)]">
+                          <FileText className="h-4 w-4" aria-hidden="true" />
+                          <span>{file.name}</span>
+                          <span className="num text-xs text-[var(--color-muted)]">
+                            ({(file.size / 1024).toFixed(0)} KB)
+                          </span>
+                        </div>
+                      ) : (
+                        <>
+                          <p className="text-sm text-[var(--color-ink)]">
+                            Drag and drop your PDF here, or{" "}
+                            <span className="text-[var(--color-accent)] underline underline-offset-4">
+                              browse files
+                            </span>
+                          </p>
+                          <p className="text-xs text-[var(--color-muted)]">
+                            Single PDF document up to 5 MB
+                          </p>
+                        </>
+                      )}
                     </div>
-                  ) : (
-                    <>
-                      <p className="text-sm text-foreground font-semibold">
-                        Drag & Drop or <span className="text-primary underline">Browse File</span>
-                      </p>
-                      <p className="text-xs text-muted-foreground/80 mt-1">PDF format only. Max 5MB.</p>
-                    </>
+                  </div>
+
+                  {file && (
+                    <button
+                      type="button"
+                      onClick={() => setFile(null)}
+                      className="inline-flex items-center gap-1.5 text-xs text-[var(--color-muted)] hover:text-[var(--color-ink)] pt-1 cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Remove selected file</span>
+                    </button>
                   )}
                 </div>
-              </div>
-            </div>
 
-            <button
-              type="submit"
-              className="w-full inline-flex items-center justify-center px-6 py-3 rounded-lg text-primary-foreground bg-primary hover:bg-primary/90 transition-all font-semibold text-sm shadow cursor-pointer"
-            >
-              Analyze Resume
-            </button>
-          </form>
-        )}
+                <button type="submit" className="btn-primary w-full">
+                  <span>Run role match analysis</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+
+        <aside className="lg:col-span-5 space-y-6">
+          <div className="ticks bg-[var(--color-paper-2)] p-6 rounded-[var(--radius-card)] space-y-4">
+            <h2 className="text-base font-medium text-[var(--color-ink)]">
+              What gets evaluated
+            </h2>
+            <ul className="space-y-3">
+              {PREFLIGHT_CHECKS.map((item) => (
+                <li key={item} className="flex items-start gap-2.5 text-sm text-[var(--color-ink-2)]">
+                  <Check className="h-4 w-4 text-[var(--color-accent)] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </aside>
       </div>
     </div>
   );

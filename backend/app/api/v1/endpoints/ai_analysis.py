@@ -82,7 +82,6 @@ def get_openrouter_service() -> OpenRouterService:
 )
 async def analyze_resume(
     request: AIAnalysisRequest,
-    service: OpenRouterService = Depends(get_openrouter_service),
 ) -> AIAnalysisResponse:
     """
     Analyze a resume against a target job title.
@@ -93,7 +92,6 @@ async def analyze_resume(
 
     Args:
         request: AIAnalysisRequest containing job_title and resume_data
-        service: OpenRouter service instance (injected)
 
     Returns:
         AIAnalysisResponse with detailed analysis
@@ -101,7 +99,9 @@ async def analyze_resume(
     Raises:
         HTTPException: For various error conditions
     """
+    service: Optional[OpenRouterService] = None
     try:
+        service = OpenRouterService()
         analysis = await service.analyze_resume(
             job_title=request.job_title, resume_data=request.resume_data
         )
@@ -162,4 +162,5 @@ async def analyze_resume(
         ) from e
 
     finally:
-        await service.close()
+        if service is not None:
+            await service.close()

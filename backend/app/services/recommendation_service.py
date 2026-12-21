@@ -219,11 +219,28 @@ class RecommendationService:
 
         project_analysis = self._normalize_list(context.get("project_analysis", []))
         experience_analysis = self._normalize_list(context.get("experience_analysis", []))
+        gap_details = context.get("skills_gap_details", {}) or {}
 
         return {
             "target_job_title": target_title,
             "overall_match_score": context.get("overall_match", 0),
+            "target_role_requirements": {
+                "matched_profile": gap_details.get("target_profile_title", target_title),
+                "role_description": gap_details.get("role_description", ""),
+                "min_experience_years": gap_details.get("min_experience_years", 0),
+                "candidate_years_estimated": gap_details.get("candidate_years_estimated", 0),
+                "required_skills": self._normalize_list(gap_details.get("required_skills", [])),
+                "preferred_skills": self._normalize_list(gap_details.get("preferred_skills", [])),
+            },
+            "skills_gap_breakdown": {
+                "all_resume_skills": self._normalize_list(gap_details.get("all_resume_skills", [])),
+                "matched_required_skills": self._normalize_list(gap_details.get("matched_required_skills", [])),
+                "missing_required_skills": self._normalize_list(gap_details.get("missing_required_skills", [])),
+                "matched_preferred_skills": self._normalize_list(gap_details.get("matched_preferred_skills", [])),
+                "missing_preferred_skills": self._normalize_list(gap_details.get("missing_preferred_skills", [])),
+            },
             "resume_summary": self._coerce_text(context.get("summary_text", "") or self._section_content(sections, "summary")),
+            "skills_section_text": self._coerce_text(context.get("skills_text", "") or self._section_content(sections, "skills")),
             "extracted_skills": self._normalize_list(context.get("existing_skills", [])),
             "missing_skills": self._normalize_list(missing_skills),
             "strengths": self._normalize_list(context.get("strengths", [])),
@@ -255,6 +272,13 @@ class RecommendationService:
 
         user_prompt = f"""
 Analyze the candidate's resume snapshot against target job title '{context_snapshot.get('target_job_title')}'.
+
+SKILLS GAP ANALYSIS RULES (STRICT):
+1. Compare 'skills_gap_breakdown.all_resume_skills', 'skills_section_text', 'projects', and 'experience' against 'target_role_requirements.required_skills' and 'preferred_skills' (as well as standard industry expectations for '{context_snapshot.get('target_job_title')}').
+2. NEVER mark a skill as missing if it or a clear alias (e.g., Postgres = PostgreSQL, JS = JavaScript) already appears in 'all_resume_skills', 'skills_section_text', 'projects', or 'experience'.
+3. In the 'skills' array, prioritize 'missing_required_skills' as "High" priority, 'missing_preferred_skills' as "Medium", and complementary growth skills as "Low". For each missing skill, explain why it is needed for '{context_snapshot.get('target_job_title')}' and how it bridges from the candidate's existing skills.
+4. In 'interview_preparation', include ONLY skills actually detected in the candidate's resume ('all_resume_skills' / 'extracted_skills').
+5. Every recommendation MUST reference concrete evidence from the resume snapshot; never invent experiences or projects.
 
 Return a JSON object with EXACTLY these keys:
 {{
@@ -395,10 +419,17 @@ Snapshot:
             "X-Title": "RoleMatch AI",
         }
 
+        print("Prompt sent to LLM", flush=True)
         with httpx.Client(timeout=httpx.Timeout(self.OPENROUTER_TIMEOUT, connect=10.0)) as client:
             response = client.post(settings.openrouter_url, headers=headers, json=payload)
+            if response.status_code in (402, 429) or any(
+                term in response.text.lower() for term in ("credit", "quota", "insufficient", "balance", "payment required")
+            ):
+                print("AI credits over", flush=True)
+                response.raise_for_status()
             response.raise_for_status()
             response_json = response.json()
+        print("Received response from LLM", flush=True)
 
         choices = response_json.get("choices", []) if isinstance(response_json, dict) else []
         if not choices:
@@ -695,7 +726,7 @@ Snapshot:
                 "priority": "High",
                 "reason": f"Missing core technical skill requirement: {ms_1}.",
                 "recommendation": f"Complete targeted learning and build a functional project module using {ms_1}.",
-                "expected_benefit": "Fulfills hard ATS filter criteria for {target_title} job postings.",
+                "expected_benefit": f"Fulfills hard ATS filter criteria for {target_title} job postings.",
                 "estimated_time": "3 days"
             },
             {
@@ -897,11 +928,8 @@ Snapshot:
         if settings.openrouter_api_key:
             try:
                 recommendation_data = self._call_openrouter_recommendations(context_snapshot)
-                logger.info("Successfully generated AI recommendations via OpenRouter.")
-            except Exception as exc:
-                logger.warning("OpenRouter recommendations failed: %s. Falling back to rule-based engine.", exc)
-        else:
-            logger.info("No OpenRouter API key found. Using rule-based recommendation generator.")
+            except Exception:
+                pass
 
         # 2. Use Fallback if LLM failed or key missing
         if not recommendation_data:

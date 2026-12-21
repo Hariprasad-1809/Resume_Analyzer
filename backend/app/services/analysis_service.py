@@ -22,13 +22,8 @@ class AnalysisService:
         sections = self.extractor.extract_sections(raw_text)
         skills = self.extractor.extract_skills(raw_text)
         contact = self.extractor.extract_contact_info(raw_text)
-        est_years = self.extractor.estimate_experience_years(raw_text)
-        
-        print("----- DETECTED HEADINGS AUDIT -----")
-        for name, sec_data in sections.items():
-            status = "Detected" if sec_data["content"].strip() else "Missing"
-            print(f"{status:12} | Section: {name:15} | Confidence: {sec_data['confidence']}% | Len: {len(sec_data['content'])}")
-        print("-----------------------------------")
+        exp_section_text = sections.get("experience", {}).get("content", "")
+        est_years = self.extractor.estimate_experience_years(exp_section_text) if exp_section_text.strip() else 0.0
 
         sections_found = [k for k, v in sections.items() if v["content"].strip()]
         
@@ -80,12 +75,15 @@ class AnalysisService:
             target_title=target_title,
             analysis_context={
                 "overall_match": match_data["role_match_percentage"],
+                "existing_skills": match_data["existing_skills"],
+                "skills_gap_details": match_data.get("skills_gap_details", {}),
                 "strengths": match_data["strengths"],
                 "weaknesses": match_data["weaknesses"],
                 "project_analysis": [p.model_dump() for p in match_data["relevant_projects"]],
                 "experience_analysis": [e.model_dump() for e in match_data["relevant_experience"]],
                 "sections": sections,
                 "summary_text": sections.get("summary", {}).get("content", ""),
+                "skills_text": sections.get("skills", {}).get("content", ""),
                 "projects_text": sections.get("projects", {}).get("content", ""),
                 "experience_text": sections.get("experience", {}).get("content", ""),
                 "education_text": sections.get("education", {}).get("content", ""),

@@ -6,27 +6,28 @@ class ResumeAnalysisPrompt:
     """Generates structured prompts for resume analysis using OpenRouter."""
 
     SYSTEM_PROMPT: str = (
-        "You are an experienced Technical Recruiter and Resume Reviewer with expertise in "
-        "matching candidates to roles. Your task is to analyze structured resume data against "
-        "a target job title. Provide accurate, data-driven insights based only on the provided "
-        "information. Never hallucinate or assume information not present in the resume. "
-        "If information is missing, explicitly state that it was not found. Always return valid JSON."
+        "You are an experienced Technical Recruiter and Senior Engineer with expertise in "
+        "skills-gap evaluation and candidate-to-role matching. Your task is to compare structured "
+        "resume data against a target job title. Cross-check skills, projects, and work experience "
+        "against the role's core required and preferred competencies. Never list a skill as missing "
+        "if it or a clear alias is already demonstrated in the resume's skills, projects, or "
+        "experience. Never hallucinate or assume information not present in the resume. "
+        "Always return valid JSON only."
     )
 
     ANALYSIS_INSTRUCTIONS: str = (
-        "Analyze the resume against the target job role and provide comprehensive feedback on:\n"
-        "1. Overall Match Score (0-100)\n"
-        "2. Candidate Strengths (list top 5-8 strengths)\n"
-        "3. Weaknesses (areas that need improvement)\n"
-        "4. Missing Skills (critical skills not present in resume)\n"
-        "5. Recommended Skills (skills to develop for career growth)\n"
-        "6. Resume Improvements (actionable recommendations to strengthen resume)\n"
-        "7. Project Analysis (analyze each project's relevance and impact)\n"
-        "8. Experience Analysis (evaluate work history relevance and achievements)\n"
-        "9. ATS Recommendations (suggestions for ATS optimization)\n"
-        "10. Interview Readiness (assessment with specific preparation areas)\n"
-        "11. Learning Roadmap (personalized skill development plan)\n"
-        "12. Suitable Roles (other roles this candidate is well-suited for)"
+        "Analyze the resume against the target job role and perform a thorough skills-gap analysis:\n"
+        "1. Overall Match Score (0-100) reflecting skill coverage, experience depth, and project alignment\n"
+        "2. Candidate Strengths (5-8 concrete strengths backed by resume evidence)\n"
+        "3. Weaknesses (specific role-readiness gaps compared to target expectations)\n"
+        "4. Missing Skills (critical must-have skills required for the target role that are absent from skills, projects, and experience)\n"
+        "5. Recommended Skills (preferred/secondary skills to strengthen seniority and adjacent capabilities)\n"
+        "6. Resume Improvements (actionable recommendations to surface existing skills and quantify impact)\n"
+        "7. Project Analysis (analyze each project's relevance, demonstrated skills, and impact)\n"
+        "8. Experience Analysis (evaluate work history relevance, transferable skills, and achievements)\n"
+        "9. Interview Readiness (assessment with specific preparation areas based on demonstrated skills)\n"
+        "10. Learning Roadmap (prioritized skill-gap closure plan: high for missing core skills, medium for preferred)\n"
+        "11. Suitable Roles (other roles this candidate is well-suited for based on demonstrated skills)"
     )
 
     OUTPUT_FORMAT: str = (

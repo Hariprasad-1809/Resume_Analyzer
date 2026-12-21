@@ -136,17 +136,6 @@ class ExtractorService:
                 }
 
         final_sections = self.infer_sections_from_content(normalized_text, final_sections)
-        
-        print("----- SECTION BOUNDARIES AUDIT -----")
-        for sec_name, data in final_sections.items():
-            content = data["content"]
-            start = data["start_index"]
-            end = data["end_index"]
-            char_count = len(content)
-            preview = content[:80].replace("\n", " ") + "..." if char_count > 0 else "EMPTY"
-            print(f"Section: {sec_name:15} | Start: {start:5} | End: {end:5} | Chars: {char_count:5} | Preview: {preview}")
-        print("------------------------------------")
-        
         return final_sections
 
     def infer_sections_from_content(self, text: str, sections: dict) -> dict:

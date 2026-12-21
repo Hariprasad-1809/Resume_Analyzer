@@ -1,30 +1,39 @@
-import numpy as np
+import math
 import re
+from collections import Counter
 from rapidfuzz import fuzz
-from sentence_transformers import SentenceTransformer
 from typing import List, Dict, Any
 from app.models.job_profile import JobProfile
 from app.schemas.analysis import ProjectMatch, ExperienceMatch
 
-class MatchingService:
-    _model = None
+_STOP_WORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "has",
+    "in", "is", "it", "of", "on", "or", "that", "the", "to", "with", "using",
+}
 
-    @classmethod
-    def get_model(cls):
-        if cls._model is None:
-            cls._model = SentenceTransformer('all-MiniLM-L6-v2')
-        return cls._model
+class MatchingService:
+    def _tokenize(self, text: str) -> List[str]:
+        tokens = re.findall(r"[a-z0-9+#./-]+", text.lower())
+        return [t for t in tokens if len(t) > 1 and t not in _STOP_WORDS]
 
     def cosine_similarity(self, text1: str, text2: str) -> float:
         if not text1.strip() or not text2.strip():
             return 0.0
-        model = self.get_model()
-        embeddings = model.encode([text1, text2])
-        norm_a = np.linalg.norm(embeddings[0])
-        norm_b = np.linalg.norm(embeddings[1])
-        if norm_a == 0 or norm_b == 0:
+        tokens1 = self._tokenize(text1)
+        tokens2 = self._tokenize(text2)
+        if not tokens1 or not tokens2:
             return 0.0
-        sim = np.dot(embeddings[0], embeddings[1]) / (norm_a * norm_b)
+
+        c1 = Counter(tokens1)
+        c2 = Counter(tokens2)
+        common = set(c1.keys()) & set(c2.keys())
+        dot = sum(c1[k] * c2[k] for k in common)
+        norm1 = math.sqrt(sum(v * v for v in c1.values()))
+        norm2 = math.sqrt(sum(v * v for v in c2.values()))
+        bow_cos = (dot / (norm1 * norm2)) if (norm1 > 0 and norm2 > 0) else 0.0
+
+        fuzzy_sim = fuzz.token_set_ratio(text1.lower(), text2.lower()) / 100.0
+        sim = 0.6 * bow_cos + 0.4 * fuzzy_sim
         return float(max(0.0, min(1.0, sim)))
 
     def normalize_skill(self, skill: str) -> str:
@@ -287,7 +296,20 @@ class MatchingService:
             "relevant_experience": relevant_exp,
             "strengths": strengths,
             "weaknesses": weaknesses,
-            "explanations": explanations
+            "explanations": explanations,
+            "skills_gap_details": {
+                "target_profile_title": profile["title"],
+                "role_description": job_desc,
+                "min_experience_years": req_years,
+                "candidate_years_estimated": round(estimated_years, 1),
+                "all_resume_skills": sorted(set(norm_resume_skills)),
+                "required_skills": req_skills,
+                "preferred_skills": pref_skills,
+                "matched_required_skills": existing_req,
+                "missing_required_skills": missing_req,
+                "matched_preferred_skills": existing_pref,
+                "missing_preferred_skills": missing_pref,
+            },
         }
     
     def get_formatting_label(self, score: int) -> str:
@@ -301,12 +323,12 @@ class MatchingService:
 
     def structure_education_helper(self, text: str, confidence: float) -> dict:
         text_clean = text.replace("\n", " ").strip()
-        degree = "B.E. Computer Science and Engineering"
+        degree = "Degree Not Specified"
         degree_match = re.search(r'\b(b\.e\.|b\.tech|m\.tech|b\.s\.|m\.s\.|bachelor|master|phd|diploma|degree)\b[^,]*', text_clean, re.IGNORECASE)
         if degree_match:
             degree = degree_match.group(0).strip()
             
-        college = "College Information"
+        college = "Institution Not Specified"
         college_match = re.search(r'\b([A-Za-z0-9\s]+(?:Engineering College|College|University|Institute|Academy))[^,]*', text_clean, re.IGNORECASE)
         if college_match:
             college = college_match.group(0).strip()
@@ -353,7 +375,9 @@ class MatchingService:
         for key, keywords in mappings.items():
             found = []
             for kw in keywords:
-                if kw in text_lower:
+                escaped = re.escape(kw)
+                pattern = r'\b' + escaped if (kw.endswith('+') or kw.endswith('#')) else r'\b' + escaped + r'\b'
+                if re.search(pattern, text_lower):
                     cap = kw.upper() if kw in ["html", "css", "sql", "jwt", "smtp", "oop"] else kw.title()
                     if kw == "fastapi":
                         cap = "FastAPI"
@@ -404,7 +428,7 @@ class MatchingService:
                 if event_match_alt:
                     event = event_match_alt.group(1).strip()
                     
-            org = "Chennai Institute of Technology"
+            org = "Organization Not Specified"
             org_match = re.search(r'\b(?:at|by)\s+([A-Za-z0-9\s\.\(\)]+(?:Institute|University|College|Center|Incubation|CIT))', line_clean, re.IGNORECASE)
             if org_match:
                 org = org_match.group(1).strip()
@@ -416,7 +440,7 @@ class MatchingService:
             elif "prize" in line_clean.lower():
                 prize = "Cash Prize Awarded"
                 
-            year = "2025"
+            year = "Year Unknown"
             year_match = re.search(r'\b(20\d\d|19\d\d)\b', line_clean)
             if year_match:
                 year = year_match.group(1)
@@ -435,6 +459,6 @@ class MatchingService:
         languages_db = ["english", "tamil", "hindi", "spanish", "french", "german", "telugu", "kannada", "malayalam"]
         found = []
         for lang in languages_db:
-            if lang in text_lower:
+            if re.search(r'\b' + re.escape(lang) + r'\b', text_lower):
                 found.append(lang.capitalize())
         return found

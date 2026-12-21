@@ -18,7 +18,7 @@ cors_origins = settings.get_parsed_origins()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
-    allow_credentials=True,
+    allow_credentials="*" not in cors_origins,
     allow_methods=["*"],
     allow_headers=["*"]
 )

@@ -143,11 +143,17 @@ class OpenRouterService:
             raise OpenRouterAuthError(
                 f"Authentication failed: Invalid or expired API key"
             )
+        elif status_code == 402:
+            print("AI credits over", flush=True)
+            raise OpenRouterRateLimitError("AI credits over")
         elif status_code == 403:
             raise OpenRouterForbiddenError(
                 f"Access forbidden: {response_text}"
             )
-        elif status_code == 429:
+        elif status_code == 429 or any(
+            term in response_text.lower() for term in ("credit", "quota", "insufficient", "balance")
+        ):
+            print("AI credits over", flush=True)
             raise OpenRouterRateLimitError(
                 f"Rate limit exceeded: Please retry after some time"
             )
@@ -186,10 +192,7 @@ class OpenRouterService:
         )
         payload = self._build_request_payload(system_prompt, user_prompt)
 
-        logger.info(
-            f"[{request_id}] Starting OpenRouter API call | "
-            f"Model: {self._model} | Job: {job_title}"
-        )
+        print("Prompt sent to LLM", flush=True)
 
         attempt = 0
         last_error = None
@@ -204,46 +207,30 @@ class OpenRouterService:
                     json=payload,
                 )
 
-                elapsed_time = (datetime.now() - start_time).total_seconds()
-
                 if response.status_code >= 400:
                     await self._handle_error_response(
                         response.status_code, response.text
                     )
 
-                logger.info(
-                    f"[{request_id}] OpenRouter API call succeeded | "
-                    f"Status: {response.status_code} | "
-                    f"Latency: {elapsed_time:.2f}s | "
-                    f"Attempt: {attempt}"
-                )
+                print("Received response from LLM", flush=True)
 
                 return response.json()
 
             except httpx.TimeoutException as e:
                 last_error = e
-                if attempt <= self.MAX_RETRIES:
-                    logger.warning(
-                        f"[{request_id}] Request timeout on attempt {attempt}, retrying..."
-                    )
-                else:
+                if attempt > self.MAX_RETRIES:
                     raise OpenRouterTimeoutError(
                         f"Request timed out after {attempt} attempts"
                     ) from e
 
-            except (OpenRouterAuthError, OpenRouterForbiddenError) as e:
-                logger.error(f"[{request_id}] Authentication/Authorization error: {e}")
+            except (OpenRouterAuthError, OpenRouterForbiddenError):
                 raise
 
-            except OpenRouterRateLimitError as e:
-                logger.warning(f"[{request_id}] Rate limit hit: {e}")
-                if attempt <= self.MAX_RETRIES:
-                    logger.info(f"[{request_id}] Retrying after rate limit...")
-                else:
+            except OpenRouterRateLimitError:
+                if attempt > self.MAX_RETRIES:
                     raise
 
-            except OpenRouterException as e:
-                logger.error(f"[{request_id}] OpenRouter service error: {e}")
+            except OpenRouterException:
                 raise
 
         raise last_error or OpenRouterException("Unknown error occurred")
@@ -274,15 +261,20 @@ class OpenRouterService:
             if not message_content:
                 raise OpenRouterParseError("No content in API response message")
 
-            analysis_json = json.loads(message_content)
+            cleaned = message_content.strip()
+            if cleaned.startswith("```"):
+                import re
+                cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
+                cleaned = re.sub(r"\s*```$", "", cleaned)
+
+            first_brace = cleaned.find("{")
+            last_brace = cleaned.rfind("}")
+            if first_brace != -1 and last_brace != -1:
+                cleaned = cleaned[first_brace:last_brace + 1]
+
+            analysis_json = json.loads(cleaned)
 
             response = AIAnalysisResponse(**analysis_json)
-
-            logger.info(
-                f"[{request_id}] Response parsing succeeded | "
-                f"Match Score: {response.overall_match}%"
-            )
-
             return response
 
         except json.JSONDecodeError as e:
